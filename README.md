@@ -68,21 +68,39 @@ docker run -d --name vllm-qwen4 \
 - `--enable-prefix-caching` — big win for agentic loops with repeated system
   prompts.
 
-## Performance (measured, single stream, temp 0.6)
+## Performance (measured, single stream)
+
+### Decode (generation)
 
 | Test | Tokens | Result |
 |---|---|---|
-| 1024-token generation (run A) | 1024 | **263 tok/s**, TTFT 0.03 s (warm) |
-| 1024-token generation (run B) | 1024 | **266 tok/s** |
-| 2048-token generation | 2048 | **273 tok/s** |
+| 1024-token generation (run A, temp 0.6) | 1024 | **263 tok/s**, TTFT 0.03 s (warm) |
+| 1024-token generation (run B, temp 0.6) | 1024 | **266 tok/s** |
+| 2048-token generation (temp 0.6) | 2048 | **273 tok/s** |
 | Short non-stream probe | 105 | 338 tok/s end-to-end |
-| Cold start w/ long system prompt | — | TTFT ~1.6–2.5 s |
 
-Notes:
-- Sustained decode lands in the **~260–340 tok/s** range depending on length
-  and cache state. A 1000-token reply streams out in ~4 seconds.
-- TTFT is near-instant on warm prefix cache; a cold request with a large
-  system prompt pays ~2 s of prefill.
+Sustained decode lands in the **~260–340 tok/s** range depending on length
+and cache state. A 1000-token reply streams out in ~4 seconds.
+
+### Prefill (prompt processing)
+
+Measured with `max_tokens=1` and unique filler text (prefix caching
+defeated), TTFT → prompt_tokens / TTFT:
+
+| Prompt size | Prompt tokens | TTFT | Prefill speed |
+|---|---|---|---|
+| ~0.5K words | 4,546 | 0.25 s | **~18,000 tok/s** |
+| ~2K words | 19,439 | 0.94 s | **~20,700 tok/s** |
+| ~8K words | 80,746 | 3.99 s | **~20,200 tok/s** |
+| ~24K words | 258,563 | 13.58 s | **~19,000 tok/s** |
+
+Prefill holds **~19–21K tok/s** across the board — even a 258K-token prompt
+fully processes in ~14 seconds, which is what makes the 1M context usable in
+practice rather than theoretical.
+
+### Notes
+
+- Cold start with a long system prompt: TTFT ~1.6–2.5 s (prefill-bound).
 - Token counts include reasoning tokens (the model thinks before answering).
 
 ## Wiring into LiteLLM (optional)
